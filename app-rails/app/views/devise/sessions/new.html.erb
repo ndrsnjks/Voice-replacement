@@ -1,0 +1,46 @@
+<div class="auth-wrap">
+  <div class="auth-card">
+    <h1 class="auth-title">Sign in to ScreenDub</h1>
+    <p class="auth-sub">Welcome back! Sign in to continue creating voice-overs.</p>
+
+    <%= form_for(resource, as: resource_name, url: session_path(resource_name), html: { class: "auth-form" }) do |f| %>
+      <div class="auth-field">
+        <%= f.label :email, class: "auth-label" %>
+        <%= f.email_field :email, autofocus: true, autocomplete: "email", class: "auth-input", placeholder: "Enter your email" %>
+      </div>
+
+      <div class="auth-field">
+        <%= f.label :password, class: "auth-label" %>
+        <div class="password-wrap">
+          <%= f.password_field :password, autocomplete: "current-password", class: "auth-input", placeholder: "Enter your password", id: "password" %>
+          <button type="button" class="toggle-password" onclick="togglePassword()">Show</button>
+        </div>
+      </div>
+
+      <div class="auth-actions">
+        <%= f.submit "Sign in", class: "btn-primary" %>
+      </div>
+    <% end %>
+
+    <div class="auth-links">
+      <%= link_to "Forgot your password?", new_password_path(resource_name) %>
+    </div>
+  </div>
+</div>
+
+<script>
+function togglePassword() {
+  const passwordField = document.getElementById('password');
+  const toggleButton = document.querySelector('.toggle-password');
+  
+  if (passwordField.type === 'password') {
+    passwordField.type = 'text';
+    toggleButton.textContent = 'Hide';
+  } else {
+    passwordField.type = 'password';
+    toggleButton.textContent = 'Show';
+  }
+}
+</script>
+
+

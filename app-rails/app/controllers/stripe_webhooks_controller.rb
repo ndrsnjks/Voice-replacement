@@ -1,0 +1,1 @@
+raise NotImplementedError, 'Stripe is no longer used. Remove this file if present.'

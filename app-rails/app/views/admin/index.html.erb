@@ -1,0 +1,212 @@
+<section class="legal-page" style="max-width: 1100px;">
+  <h1>Admin Dashboard</h1>
+
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:16px 0;">
+    <div class="feature-card" style="padding:16px;">
+      <h3 style="margin:0 0 8px;">Jobs today</h3>
+      <div style="font-size:28px;font-weight:800;"><%= @jobs_today %></div>
+    </div>
+    <div class="feature-card" style="padding:16px;">
+      <h3 style="margin:0 0 8px;">Jobs this month</h3>
+      <div style="font-size:28px;font-weight:800;"><%= @jobs_month %></div>
+    </div>
+    <div class="feature-card" style="padding:16px;">
+      <h3 style="margin:0 0 8px;">Users today</h3>
+      <div style="font-size:28px;font-weight:800;"><%= @users_today %></div>
+    </div>
+    <div class="feature-card" style="padding:16px;">
+      <h3 style="margin:0 0 8px;">Users this month</h3>
+      <div style="font-size:28px;font-weight:800;"><%= @users_month %></div>
+    </div>
+
+    <div class="feature-card" style="padding:16px;grid-column: span 2;">
+      <h3 style="margin:0 0 8px;">Jobs by status (today)</h3>
+      <div><%= @status_today.map { |k,v| "#{k}: #{v}" }.join(' · ') %></div>
+      <div style="margin-top:6px;color:var(--muted-text-color);">Error rate today: <strong><%= @error_rate_today %>%</strong></div>
+    </div>
+    <div class="feature-card" style="padding:16px;grid-column: span 2;">
+      <h3 style="margin:0 0 8px;">Jobs by status (this month)</h3>
+      <div><%= @status_month.map { |k,v| "#{k}: #{v}" }.join(' · ') %></div>
+    </div>
+
+    <% if defined?(@credits_today) %>
+      <div class="feature-card" style="padding:16px;">
+        <h3 style="margin:0 0 8px;">Credits purchased today</h3>
+        <div style="font-size:28px;font-weight:800;"><%= @credits_today %></div>
+      </div>
+      <div class="feature-card" style="padding:16px;">
+        <h3 style="margin:0 0 8px;">Credits purchased this month</h3>
+        <div style="font-size:28px;font-weight:800;"><%= @credits_month %></div>
+      </div>
+      <div class="feature-card" style="padding:16px;">
+        <h3 style="margin:0 0 8px;">New users w/ 0 jobs today</h3>
+        <div style="font-size:28px;font-weight:800;"><%= @zero_job_users_today %></div>
+      </div>
+      <div class="feature-card" style="padding:16px;">
+        <h3 style="margin:0 0 8px;">Stuck jobs (&gt;1h)</h3>
+        <div style="font-size:28px;font-weight:800;"><%= @stuck_jobs.size %></div>
+      </div>
+    <% end %>
+  </div>
+
+  <div style="display:grid;grid-template-columns:1fr;gap:16px;">
+    <div class="feature-card" style="padding:16px;">
+      <h3 style="margin:0 0 8px;">Last 20 users</h3>
+      <table style="width:100%;border-collapse:collapse;">
+        <thead>
+          <tr>
+            <th style="text-align:left;padding:8px;border-bottom:1px solid var(--card-border);">ID</th>
+            <th style="text-align:left;padding:8px;border-bottom:1px solid var(--card-border);">Email</th>
+            <th style="text-align:left;padding:8px;border-bottom:1px solid var(--card-border);">Created</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% @last_users.each do |u| %>
+            <tr>
+              <td style="padding:8px;border-bottom:1px solid var(--card-border);"><%= u.id %></td>
+              <td style="padding:8px;border-bottom:1px solid var(--card-border);"><%= u.email %></td>
+              <td style="padding:8px;border-bottom:1px solid var(--card-border);"><%= u.created_at.strftime('%Y-%m-%d %H:%M') %></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="feature-card" style="padding:16px;">
+      <h3 style="margin:0 0 8px;">Last 20 jobs</h3>
+      <table style="width:100%;border-collapse:collapse;">
+        <thead>
+          <tr>
+            <th style="text-align:left;padding:8px;border-bottom:1px solid var(--card-border);">Time</th>
+            <th style="text-align:left;padding:8px;border-bottom:1px solid var(--card-border);">ID</th>
+            <th style="text-align:left;padding:8px;border-bottom:1px solid var(--card-border);">User (email)</th>
+            <th style="text-align:left;padding:8px;border-bottom:1px solid var(--card-border);">Input GCS URI</th>
+            <th style="text-align:left;padding:8px;border-bottom:1px solid var(--card-border);">Credits charged</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% @last_jobs.each do |j| %>
+            <tr>
+              <td style="padding:8px;border-bottom:1px solid var(--card-border); white-space:nowrap;"><%= j.created_at.strftime('%Y-%m-%d %H:%M') %></td>
+              <td style="padding:8px;border-bottom:1px solid var(--card-border);"><%= j.id %></td>
+              <td style="padding:8px;border-bottom:1px solid var(--card-border);"><%= j.user&.email || '—' %></td>
+              <td style="padding:8px;border-bottom:1px solid var(--card-border);word-break:break-all;"> <% if j.input_uri.present? %><a href="<%= j.input_uri %>">link</a><% else %>—<% end %> </td>
+              <%# Credits charged logic: prefer artifacts_json['seconds_used'] with discount if rerun/expired %>
+              <% begin %>
+                <% secs = (j.artifacts_json || {})['seconds_used'].to_i %>
+                <% to_charge = secs %>
+                <% if (j.respond_to?(:rerun_of_id) && j.rerun_of_id.present?) || ((j.options_json||{})['rerun']) %>
+                  <% factor = (ENV['RERUN_DISCOUNT_FACTOR'] || '0.5').to_f %>
+                  <% factor = 0.0 if factor < 0 %>
+                  <% factor = 1.0 if factor > 1.0 %>
+                  <% to_charge = (secs * factor).round %>
+                <% end %>
+                <td style="padding:8px;border-bottom:1px solid var(--card-border);"><%= to_charge > 0 ? to_charge : '—' %></td>
+              <% rescue %>
+                <td style="padding:8px;border-bottom:1px solid var(--card-border);">—</td>
+              <% end %>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px;">
+    <div class="feature-card" style="padding:16px;">
+      <h3 style="margin:0 0 8px;">Recent error jobs (20)</h3>
+      <table style="width:100%;border-collapse:collapse;">
+        <thead>
+          <tr>
+            <th style="text-align:left;padding:8px;border-bottom:1px solid var(--card-border);">ID</th>
+            <th style="text-align:left;padding:8px;border-bottom:1px solid var(--card-border);">Error</th>
+            <th style="text-align:left;padding:8px;border-bottom:1px solid var(--card-border);">Created</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% @recent_errors.each do |j| %>
+            <tr>
+              <td style="padding:8px;border-bottom:1px solid var(--card-border);"><%= j.id %></td>
+              <td style="padding:8px;border-bottom:1px solid var(--card-border);"><%= j.error_text.presence || '—' %></td>
+              <td style="padding:8px;border-bottom:1px solid var(--card-border);"><%= j.created_at.strftime('%Y-%m-%d %H:%M') %></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="feature-card" style="padding:16px;">
+      <h3 style="margin:0 0 8px;">Recent done jobs (20)</h3>
+      <table style="width:100%;border-collapse:collapse;">
+        <thead>
+          <tr>
+            <th style="text-align:left;padding:8px;border-bottom:1px solid var(--card-border);">ID</th>
+            <th style="text-align:left;padding:8px;border-bottom:1px solid var(--card-border);">Output URI</th>
+            <th style="text-align:left;padding:8px;border-bottom:1px solid var(--card-border);">Created</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% @recent_done.each do |j| %>
+            <tr>
+              <td style="padding:8px;border-bottom:1px solid var(--card-border);"><%= j.id %></td>
+              <td style="padding:8px;border-bottom:1px solid var(--card-border);"><% if j.output_uri.present? %><a href="<%= j.output_uri %>"><%= j.output_uri %></a><% else %>—<% end %></td>
+              <td style="padding:8px;border-bottom:1px solid var(--card-border);"><%= j.created_at.strftime('%Y-%m-%d %H:%M') %></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <% if defined?(@recent_payments) && @recent_payments.present? %>
+    <div class="feature-card" style="padding:16px;margin-top:16px;">
+      <h3 style="margin:0 0 8px;">Recent payments (20)</h3>
+      <table style="width:100%;border-collapse:collapse;">
+        <thead>
+          <tr>
+            <th style="text-align:left;padding:8px;border-bottom:1px solid var(--card-border);">ID</th>
+            <th style="text-align:left;padding:8px;border-bottom:1px solid var(--card-border);">User</th>
+            <th style="text-align:left;padding:8px;border-bottom:1px solid var(--card-border);">Credits</th>
+            <th style="text-align:left;padding:8px;border-bottom:1px solid var(--card-border);">Created</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% @recent_payments.each do |p| %>
+            <tr>
+              <td style="padding:8px;border-bottom:1px solid var(--card-border);"><%= p.id %></td>
+              <td style="padding:8px;border-bottom:1px solid var(--card-border);"><%= p.user&.email || '—' %></td>
+              <td style="padding:8px;border-bottom:1px solid var(--card-border);"><%= p.credits_granted %></td>
+              <td style="padding:8px;border-bottom:1px solid var(--card-border);"><%= p.created_at.strftime('%Y-%m-%d %H:%M') %></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+  <% end %>
+
+  <div class="feature-card" style="padding:16px;margin-top:16px;">
+    <h3 style="margin:0 0 8px;">Users and credits</h3>
+    <table style="width:100%;border-collapse:collapse;">
+      <thead>
+        <tr>
+          <th style="text-align:left;padding:8px;border-bottom:1px solid var(--card-border);">Email</th>
+          <th style="text-align:left;padding:8px;border-bottom:1px solid var(--card-border);">Last purchase</th>
+          <th style="text-align:left;padding:8px;border-bottom:1px solid var(--card-border);">Last job</th>
+          <th style="text-align:left;padding:8px;border-bottom:1px solid var(--card-border);">Credits</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% @user_credit_rows.each do |row| %>
+          <tr>
+            <td style="padding:8px;border-bottom:1px solid var(--card-border);"><%= row.email %></td>
+            <td style="padding:8px;border-bottom:1px solid var(--card-border);"><%= row.try(:last_purchase_at).present? ? row.last_purchase_at.strftime('%Y-%m-%d %H:%M') : '—' %></td>
+            <td style="padding:8px;border-bottom:1px solid var(--card-border);"><%= row.try(:last_job_at).present? ? row.last_job_at.strftime('%Y-%m-%d %H:%M') : '—' %></td>
+            <td style="padding:8px;border-bottom:1px solid var(--card-border);"><%= row.credits %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="legal-meta" style="margin-top:12px;">Unlinked. Returns 404 for non-admins.</div>
+</section>

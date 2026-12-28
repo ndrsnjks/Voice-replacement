@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="<%= form_authenticity_token %>">
+  
+  <title>AI Replace Your Voice on Screen Recordings in One Click</title>
+  <meta name="description" content="AI voice-over for screen recordings.">
+  <% begin %>
+    <% canonical_allowed = ['/'] %>
+    <% if canonical_allowed.include?(request.path) %>
+      <% canonical_base = (ENV['PUBLIC_BASE_URL'].presence || request.base_url).to_s.chomp('/') %>
+      <% canonical_href = canonical_base + '/' %>
+      <link rel="canonical" href="<%= canonical_href %>">
+    <% end %>
+  <% rescue %>
+  <% end %>
+  
+    <%= csrf_meta_tags %>
+    <%= csp_meta_tag %>
+  
+    <%= stylesheet_link_tag "application", "data-turbo-track": "reload" %>
+  <link rel="icon" type="image/png" sizes="32x32" href="<%= asset_path('favicon-32x32.png') %>">
+  <link rel="icon" type="image/png" sizes="16x16" href="<%= asset_path('favicon-16x16.png') %>">
+  <link rel="icon" type="image/png" sizes="48x48" href="<%= asset_path('favicon-48x48.png') %>">
+  <%= favicon_link_tag 'screendub-logo-160.png', rel: 'shortcut icon', type: 'image/png' %>
+  <link rel="apple-touch-icon" href="<%= asset_path('screendub-logo-160.png') %>">
+  
+
+  <!-- Lemon Squeezy -->
+  <% if ENV['LS_SCRIPT_URL'].present? %>
+    <script src="<%= ENV['LS_SCRIPT_URL'] %>" defer></script>
+  <% end %>
+  </head>
+
+  <body>
+  <!-- Minimal Header -->
+  <header class="global-header">
+    <div class="container">
+      <div class="page-title">
+        <div class="left-group">
+          <a href="/" class="home-link">
+            <div class="logo-inline">
+              <%= render 'shared/logo' %>
+            </div>
+            <h1>ScreenDub</h1>
+          </a>
+        </div>
+        <% if defined?(user_signed_in?) && user_signed_in? %>
+          <% secs_h = current_user.credits.to_i %>
+          <% mm_h = secs_h / 60; ss_h = secs_h % 60 %>
+          <div class="user-menu" id="userMenu">
+            <span class="user-label">Logged in as:</span>
+            <button class="user-email" id="userMenuBtn" aria-haspopup="true" aria-expanded="false" aria-controls="userMenuPanel"><%= current_user.email %></button>
+            <div class="user-menu-panel" id="userMenuPanel" hidden>
+              <div class="user-credits">
+                <div class="uc-title">Credits Available:</div>
+                <div class="uc-values"><span id="ucSeconds"><%= number_with_delimiter(secs_h) %></span> / <span id="ucMinutes"><%= sprintf('%d:%02d', mm_h, ss_h) %> min</span></div>
+              </div>
+              <a href="<%=(defined?(user_signed_in?) && user_signed_in?) ? lemon_checkout_url(current_user) : '#'%>" class="user-action lemonsqueezy-button" id="userAddCredits" data-ls-checkout="<%=(defined?(user_signed_in?) && user_signed_in?) ? lemon_checkout_url(current_user) : '#'%>">Add credits</a>
+              <%= button_to "Sign out", destroy_user_session_path, method: :delete, class: "user-action signout-button", form_class: "inline-form" %>
+            </div>
+          </div>
+        <% else %>
+          <div class="auth-buttons">
+            <a href="<%= new_user_session_path %>" class="btn-small btn-outline">Log in</a>
+            <a href="<%= new_user_registration_path %>" class="btn-small btn-primary">Sign up</a>
+          </div>
+          <div class="mobile-menu" id="guestMenu">
+            <button class="mobile-menu-btn" id="guestMenuBtn" aria-haspopup="true" aria-expanded="false" aria-controls="guestMenuPanel" aria-label="Open menu">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <line x1="3" y1="12" x2="21" y2="12" />
+                <line x1="3" y1="18" x2="21" y2="18" />
+              </svg>
+            </button>
+            <div class="user-menu-panel" id="guestMenuPanel" hidden>
+              <a href="<%= new_user_session_path %>" class="user-action">Log in</a>
+              <a href="<%= new_user_registration_path %>" class="user-action primary">Sign up</a>
+            </div>
+          </div>
+        <% end %>
+      </div>
+    </div>
+  </header>
+
+  <!-- Flash Messages -->
+  <% if notice %>
+    <div class="flash flash-notice" id="flash">
+      <%= notice %>
+    </div>
+  <% end %>
+  
+  <% if alert %>
+    <div class="flash flash-alert" id="flash">
+      <%= alert %>
+    </div>
+  <% end %>
+
+  <!-- Main Content -->
+  <%= yield %>
+
+  <!-- Balance Badge -->
+  <% if defined?(user_signed_in?) && user_signed_in? %>
+    <% secs = current_user.credits.to_i %>
+    <% mm = secs / 60; ss = secs % 60 %>
+    <div class="balance-badge" id="balanceBadge">
+        <div class="balance-label">Credits remaining</div>
+        <div class="balance-values">
+        <span id="balanceSeconds"><%= number_with_delimiter(secs) %></span>
+          <span class="sep">/</span>
+          <span id="balanceMinutes"><%= sprintf('%d:%02d', mm, ss) %> min</span>
+        </div>
+      <a href="<%=(defined?(user_signed_in?) && user_signed_in?) ? lemon_checkout_url(current_user) : '#'%>" id="balanceAddCredits" class="buy-credits-btn lemonsqueezy-button" data-ls-checkout="<%=(defined?(user_signed_in?) && user_signed_in?) ? lemon_checkout_url(current_user) : '#'%>">Add credits</a>
+    </div>
+  <% end %>
+
+  <% if defined?(user_signed_in?) && user_signed_in? %>
+    <footer class="site-footer">
+      <div class="container">
+        <%= button_to "Sign out", destroy_user_session_path, method: :delete, class: "button-link", form_class: "footer-signout-form" %>
+      </div>
+    </footer>
+  <% end %>
+
+      <script>
+    // Auto-hide flash messages & credits refresh
+    document.addEventListener('DOMContentLoaded', function() {
+      // Ensure Lemon Squeezy overlay initializes after dynamic DOM
+      if (window.createLemonSqueezy) { try { window.createLemonSqueezy(); } catch(e) {} }
+      const flash = document.getElementById('flash');
+      if (flash) {
+        setTimeout(function() {
+          flash.classList.add('hide');
+          setTimeout(function() { flash.remove(); }, 400);
+        }, 3000);
+      }
+
+
+      const badge = document.getElementById('balanceBadge');
+          const secEl = document.getElementById('balanceSeconds');
+          const minEl = document.getElementById('balanceMinutes');
+      const ucSec = document.getElementById('ucSeconds');
+      const ucMin = document.getElementById('ucMinutes');
+
+      <% if defined?(user_signed_in?) && user_signed_in? %>
+      function refreshCredits() {
+        fetch('/users/me', { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+          .then(r => r.ok ? r.json() : null)
+          .then(d => {
+            if (!d || typeof d.credits !== 'number') return;
+            const secs = Math.max(0, d.credits|0);
+                const mm = Math.floor(secs / 60);
+                const ss = secs % 60;
+            if (secEl) secEl.textContent = secs.toLocaleString();
+            if (minEl) minEl.textContent = mm + ':' + String(ss).padStart(2,'0') + ' min';
+            if (ucSec) ucSec.textContent = secs.toLocaleString();
+            if (ucMin) ucMin.textContent = mm + ':' + String(ss).padStart(2,'0') + ' min';
+          }).catch(() => {});
+      }
+      refreshCredits();
+      setInterval(refreshCredits, 5000);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshCredits(); });
+      <% end %>
+
+      // User menu toggle
+      const menuBtn = document.getElementById('userMenuBtn');
+      const panel = document.getElementById('userMenuPanel');
+      const guestBtn = document.getElementById('guestMenuBtn');
+      const guestPanel = document.getElementById('guestMenuPanel');
+      const addBtn = document.getElementById('userAddCredits');
+      const addBtnBadge = document.getElementById('balanceAddCredits');
+      // Checkout URL available only when signed in
+      var checkoutUrl = null;
+      <% if defined?(user_signed_in?) && user_signed_in? %>
+        checkoutUrl = "<%= lemon_checkout_url(current_user) %>";
+      <% end %>
+      if (menuBtn && panel) {
+        function closeMenu() {
+          panel.hidden = true;
+          menuBtn.setAttribute('aria-expanded', 'false');
+        }
+        function openMenu() {
+          panel.hidden = false;
+          menuBtn.setAttribute('aria-expanded', 'true');
+        }
+        menuBtn.addEventListener('click', function(e) {
+          e.stopPropagation();
+          if (panel.hidden) openMenu(); else closeMenu();
+        });
+        document.addEventListener('click', function(e) {
+          if (!panel.hidden && !document.getElementById('userMenu').contains(e.target)) {
+            closeMenu();
+          }
+        });
+        document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeMenu(); });
+      }
+      if (guestBtn && guestPanel) {
+        function closeGuest() {
+          guestPanel.hidden = true;
+          guestBtn.setAttribute('aria-expanded', 'false');
+        }
+        function openGuest() {
+          guestPanel.hidden = false;
+          guestBtn.setAttribute('aria-expanded', 'true');
+        }
+        guestBtn.addEventListener('click', function(e) {
+          e.stopPropagation();
+          if (guestPanel.hidden) openGuest(); else closeGuest();
+        });
+        document.addEventListener('click', function(e) {
+          if (!guestPanel.hidden && !document.getElementById('guestMenu').contains(e.target)) {
+            closeGuest();
+          }
+        });
+        document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeGuest(); });
+      }
+      if (addBtn) {
+        addBtn.addEventListener('click', function(e) {
+          if (checkoutUrl && window.lemonSqueezy && window.lemonSqueezy.Url) {
+            e.preventDefault();
+            window.lemonSqueezy.Url.Open(checkoutUrl);
+          }
+        });
+      }
+      if (addBtnBadge) {
+        addBtnBadge.addEventListener('click', function(e) {
+          if (checkoutUrl && window.lemonSqueezy && window.lemonSqueezy.Url) {
+            e.preventDefault();
+            window.lemonSqueezy.Url.Open(checkoutUrl);
+          }
+        });
+      }
+    });
+  </script>
+  
+  </body>
+  </html>
+
+

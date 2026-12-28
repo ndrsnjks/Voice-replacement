@@ -1,0 +1,95 @@
+<div id="transcriptRoot" class="transcript-overlay-wrap" data-save-url="<%= job_transcript_path(@job) %>" data-continue-url="<%= continue_job_path(@job) %>" style="position:fixed; inset:0; background:rgba(0,0,0,0.5); display:flex; align-items:center; justify-content:center; z-index:9999; padding:20px;">
+  <div class="transcript-overlay-card" style="background:#fff; border-radius:12px; max-width:960px; width:100%; padding:24px; max-height:90vh; overflow:auto; box-shadow:0 10px 30px rgba(0,0,0,0.15);">
+    <h2 class="auth-title">Review Transcript</h2>
+    <p class="auth-sub">
+      <span style="color: #dc2626; font-weight: 600;">Warning:</span> Only edit single words. Audio mapping may fail if the script deviates too much.
+    </p>
+
+    <div class="auth-field">
+      <label for="transcript" class="auth-label">Clean Transcript</label>
+      <textarea id="transcript" name="clean_transcript" class="auth-input" rows="15" style="resize: vertical;"><%= @job.clean_transcript %></textarea>
+    </div>
+
+    <div class="auth-actions-row" style="display: flex; justify-content: space-between; gap: 10px; margin-top: 20px;">
+      <button type="button" id="resetButton" class="btn-secondary">Reset Editing</button>
+      <div>
+        <button type="button" id="saveButton" class="btn-primary" style="margin-right:8px;">Save Changes</button>
+        <button type="button" id="continueButton" class="btn-primary">Continue Processing</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  const root = document.getElementById('transcriptRoot');
+  const transcriptTextarea = document.getElementById('transcript');
+  const resetButton = document.getElementById('resetButton');
+  const saveButton = document.getElementById('saveButton');
+  const continueButton = document.getElementById('continueButton');
+  const saveUrl = root.getAttribute('data-save-url');
+  const continueUrl = root.getAttribute('data-continue-url');
+
+  const csrfToken = () => {
+    const el = document.querySelector('meta[name="csrf-token"]');
+    return el ? el.getAttribute('content') : '';
+  };
+
+  const originalTranscript = transcriptTextarea.value;
+
+  resetButton.addEventListener('click', function() {
+    transcriptTextarea.value = originalTranscript;
+  });
+
+  function saveTranscript() {
+    return fetch(saveUrl, {
+      method: 'PATCH',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': csrfToken()
+      },
+      body: JSON.stringify({ clean_transcript: transcriptTextarea.value })
+    });
+  }
+
+  saveButton.addEventListener('click', function() {
+    saveTranscript()
+      .then(r => {
+        if (r.ok) {
+          window.location.href = '/';
+        } else {
+          throw new Error('Failed to save');
+        }
+      })
+      .catch(err => {
+        console.error(err);
+        alert('Failed to save transcript. Please refresh and try again.');
+      });
+  });
+
+  continueButton.addEventListener('click', function() {
+    if (!confirm('Continue processing with the current transcript?')) return;
+    saveTranscript()
+      .then(r => {
+        if (!r.ok) throw new Error('Failed to save');
+        return fetch(continueUrl, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'X-CSRF-Token': csrfToken() }
+        });
+      })
+      .then(r => {
+        if (r.ok) {
+          window.location.href = '/';
+        } else {
+          throw new Error('Failed to continue');
+        }
+      })
+      .catch(err => {
+        console.error(err);
+        alert('Failed to continue processing. Please refresh and try again.');
+      });
+  });
+});
+</script>

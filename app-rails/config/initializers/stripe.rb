@@ -1,0 +1,1 @@
+# Stripe removed; keep file inert to avoid load errors if referenced.

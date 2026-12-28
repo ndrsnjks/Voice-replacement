@@ -1,0 +1,11 @@
+Hello <%= @user.email %>!
+
+Your ScreenDub video is ready.
+
+Download link:
+<%= @download_url %>
+
+Note: The link expires after 3 days<% if @expires_in_seconds.to_i > 0 %> (about <%= distance_of_time_in_words(@expires_in_seconds.seconds) %> remaining)<% end %>.
+
+— ScreenDub
+

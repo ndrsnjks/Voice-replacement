@@ -1,0 +1,11 @@
+# OpenAI SDK kept for other LLM calls (mapping, summarization). Remove if not used elsewhere.
+openai>=1.11
+numpy>=1.24
+# moviepy 2.x removed the `moviepy.editor` module. Our code relies on it,
+# so pin to the latest 1.x series.
+moviepy>=1.0,<2.0
+pydub>=0.25
+google-cloud-storage>=2.12
+requests>=2.31
+python-dotenv>=1.0
+elevenlabs>=0.2.26

@@ -1,0 +1,1236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Dub – Upload and Create Job</title>
+</head>
+<body>
+
+<% if user_signed_in? %>
+<div class="main-content">
+  <!-- Hero Section -->
+  <div class="hero guest-hero">
+    <h1 class="hero-title">One‑click AI voice‑over for your screen recordings</h1>
+    <p class="hero-sub">Clean up your script, remove the ums, and replace your own with an AI voice — perfectly timed to your video. No editing. No setup.</p>
+  </div>
+
+  <!-- Upload Section -->
+  <div class="dropzone">
+    <div class="file-input-wrapper" id="fileInputWrapper">
+      <input type="file" id="fileInput" accept="video/*" />
+      <label for="fileInput" class="file-input-label" id="fileInputLabel">
+        <div class="dropzone-text">Drop a video here</div>
+        <div class="dropzone-subtext">or click to browse (max 30min, max 2GB)</div>
+        <div id="fileName" style="display: none;"></div>
+      </label>
+    </div>
+    </div>
+
+  <!-- Advanced Options (Collapsed by Default) -->
+  <details class="advanced">
+    <summary>Advanced options</summary>
+    <div class="advanced-row">
+      <div class="field">
+        <label for="gender">Gender</label>
+        <select id="gender" name="gender">
+          <option value="male">Male</option>
+          <option value="female">Female</option>
+      </select>
+    </div>
+      <div class="field">
+        <label for="accent">Accent</label>
+        <select id="accent" name="accent">
+          <option value="american">American</option>
+          <option value="british">British</option>
+        </select>
+      </div>
+      <div class="field make-default-field">
+        <label for="makeDefault">Make default</label>
+        <input type="checkbox" id="makeDefault" name="makeDefault" />
+      </div>
+      <div class="field make-default-field">
+        <label for="checkTranscript">Check transcript before processing</label>
+        <input type="checkbox" id="checkTranscript" name="checkTranscript" />
+    </div>
+
+    </div>
+  </details>
+
+  <!-- Primary Action Button -->
+  <button id="startBtn" class="btn-primary" style="display: none;">Generate Voice-over</button>
+
+  <!-- Alerts -->
+  <div id="alerts"></div>
+
+  <!-- Processing View -->
+  <div id="processingView" class="processing" style="display: none;">
+    <div id="etaNote" class="eta-note" style="display:none;"></div>
+    <div class="stepper">
+      <div class="step" id="stepUpload">Upload</div>
+      <div class="step" id="stepProcess">Process</div>
+      <div class="step" id="stepRender">Render</div>
+      <div class="step" id="stepReady">Ready</div>
+    </div>
+
+    <div class="progress-wrap">
+      <div class="progress-line">
+        <div class="progress-bar" id="progressBar"></div>
+      </div>
+      <div class="progress-text" id="progressText">Processing...</div>
+    </div>
+    </div>
+
+  <!-- Result View -->
+  <div id="resultView" class="result" style="display: none;">
+    <h2 class="result-title">All set. Here's your video.</h2>
+    <div class="result-card">
+      <video id="resultVideo" controls style="width: 100%; max-width: 500px; margin: 0 auto; display: block;">
+        <source id="resultSource" src="" type="video/mp4">
+        Your browser does not support the video tag.
+      </video>
+      <div class="result-actions">
+        <a id="downloadBtn" class="btn-primary" href="" download>Download MP4</a>
+        <button id="processAnotherBtn" class="btn-secondary">Process another video</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Jobs Table Section -->
+<div class="jobs-section">
+  <h2>Recent videos</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Created</th>
+          <th>Input</th>
+          <th>Voice</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+      <tbody id="jobsTableBody">
+        <% @jobs.each do |job| %>
+          <tr data-job-id="<%= job.id %>">
+            <td>
+              <time class="relative-time" datetime="<%= job.created_at.iso8601 %>" title="<%= job.created_at.strftime('%Y-%m-%d %H:%M %Z') %>">
+                <%= human_time(job.created_at) %>
+              </time>
+            </td>
+            <td class="summary-cell">
+              <% obj = (job.input_uri || '').split('/').last.to_s %>
+            <% match = obj.match(/-\d{8}T\d{6}-(.+)\z/) %>
+            <% fname = (match && match[1]).presence || obj.presence || 'file' %>
+              <% ext = File.extname(fname.to_s) %>
+              <% base = File.basename(fname.to_s, '.*') %>
+              <% short = (base || '').to_s[0,7] %>
+              <% short = base if short.blank? %>
+              <% sum = (job.artifacts_json || {})['summary'] %>
+              <div class="summary-text"><%= [short, ext].join %> - <%= sum.present? ? sum : 'Summarizing…' %></div>
+            </td>
+            <td class="voice-name">
+              <% opts = job.options_json || {} %>
+              <% acc = (opts['accent'] || 'american').to_s.titleize %>
+              <% gen = (opts['gender'] || 'male').to_s.titleize %>
+              <div><%= acc %></div>
+              <div><%= gen %></div>
+            </td>
+              <td class="status-cell">
+              <% if job.status == 'done' && job.output_uri.present? %>
+                  <% begin %>
+                  <% u = GcsSigner.sign_download(job.output_uri, expires_in: 10.minutes) %>
+                  <a href="<%= u %>" class="download-btn ready" download>Download</a>
+                  <button class="edit-btn" data-job-id="<%= job.id %>" title="Edit script & timeline" aria-label="Edit script & timeline">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/>
+                    </svg>
+                  </button>
+                  <button class="trash-btn" data-job-id="<%= job.id %>" title="Remove from list" aria-label="Remove from list" style="margin-left:8px;color:#9ca3af;">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="3 6 5 6 21 6"/>
+                      <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                      <path d="M10 11v6"/>
+                      <path d="M14 11v6"/>
+                      <path d="M9 6V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/>
+                    </svg>
+                  </button>
+                <% rescue => e %>
+                    <span class="download-btn error">Error</span>
+                  <% end %>
+              <% elsif job.status == 'awaiting_review' %>
+                  <span class="download-btn processing">Review required</span>
+                  <button class="edit-btn" data-job-id="<%= job.id %>" title="Review transcript" aria-label="Review transcript">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/>
+                    </svg>
+                  </button>
+                  <button class="trash-btn" data-job-id="<%= job.id %>" title="Remove from list" aria-label="Remove from list" style="margin-left:8px;color:#9ca3af;">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="3 6 5 6 21 6"/>
+                      <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                      <path d="M10 11v6"/>
+                      <path d="M14 11v6"/>
+                      <path d="M9 6V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/>
+                    </svg>
+                  </button>
+              <% elsif job.status == 'expired' %>
+                  <span class="download-btn error">Expired</span>
+                  <button class="trash-btn" data-job-id="<%= job.id %>" title="Remove from list" aria-label="Remove from list" style="margin-left:8px;color:#9ca3af;">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="3 6 5 6 21 6"/>
+                      <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                      <path d="M10 11v6"/>
+                      <path d="M14 11v6"/>
+                      <path d="M9 6V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/>
+                    </svg>
+                  </button>
+              <% elsif job.status == 'error' %>
+                  <span class="download-btn error">Error</span>
+                  <button class="trash-btn" data-job-id="<%= job.id %>" title="Remove from list" aria-label="Remove from list" style="margin-left:8px;color:#9ca3af;">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="3 6 5 6 21 6"/>
+                      <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                      <path d="M10 11v6"/>
+                      <path d="M14 11v6"/>
+                      <path d="M9 6V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/>
+                    </svg>
+                  </button>
+                <% else %>
+                <span class="download-btn processing">Processing...</span>
+                <% end %>
+              </td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+  </div>
+</div>
+
+<% else %>
+<div class="main-content">
+  <div class="hero">
+    <h1 class="hero-title">ScreenDub</h1>
+    <p>
+      <a href="<%= new_user_session_path %>">Sign in</a>
+      <a href="<%= new_user_registration_path %>">Sign up</a>
+    </p>
+  </div>
+</div>
+<% end %>
+
+<% if user_signed_in? %>
+<script>
+// Initialize user preferences (signed-in only)
+document.addEventListener('DOMContentLoaded', function() {
+  fetch('/users/me', { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+    .then(response => response.ok ? response.json() : null)
+    .then(data => {
+      if (!data) return;
+      if (data.default_voice_gender) {
+        document.getElementById('gender').value = data.default_voice_gender;
+      }
+      if (data.default_voice_accent) {
+        document.getElementById('accent').value = data.default_voice_accent;
+      }
+    })
+    .catch(() => {});
+
+  // Update relative times
+  updateRelativeTimes();
+  setInterval(updateRelativeTimes, 60000); // Update every minute
+});
+
+// File input handling
+const fileInput = document.getElementById('fileInput');
+const fileInputLabel = document.getElementById('fileInputLabel');
+const fileName = document.getElementById('fileName');
+  const startBtn = document.getElementById('startBtn');
+const fileInputWrapper = document.getElementById('fileInputWrapper');
+
+fileInput.addEventListener('change', function(e) {
+  const file = e.target.files[0];
+  if (file) {
+    fileName.textContent = file.name;
+    fileName.style.display = 'block';
+    startBtn.style.display = 'block';
+    
+    // Update dropzone text
+    document.querySelector('.dropzone-text').textContent = file.name;
+    document.querySelector('.dropzone-subtext').textContent = 'Click to change file';
+
+    // Validate size before any metadata work (2GB)
+    const MAX_BYTES = 2 * 1024 * 1024 * 1024;
+    const MAX_SECONDS = 30 * 60 + 1; // 30:01
+    if (file.size > MAX_BYTES) {
+      setUploadError('File is too large. Maximum allowed size is 2GB.');
+      startBtn.disabled = true;
+      return;
+    } else {
+      setUploadError('');
+    }
+
+    // Estimate duration + resolution and compute simple ETA minutes
+    window._etaMinutes = null;
+    estimateVideoMeta(file).then(function(meta){
+      // Duration validation
+      if (meta && meta.seconds && meta.seconds > MAX_SECONDS) {
+        setUploadError('Video is too long. Maximum allowed length is 30 minutes.');
+        startBtn.disabled = true;
+        return;
+      } else {
+        setUploadError('');
+        startBtn.disabled = false;
+      }
+      const m = estimateMinutesFromMeta(meta);
+      if (m && isFinite(m)) {
+        window._etaMinutes = m;
+        // If processing view is already visible, update the note immediately
+        if (document.getElementById('processingView')?.style.display === 'block') {
+          setEtaNote(true);
+        }
+      }
+    }).catch(function(){ window._etaMinutes = null; });
+  }
+});
+
+// Drag and drop handling
+fileInputWrapper.addEventListener('dragover', function(e) {
+  e.preventDefault();
+  fileInputWrapper.classList.add('dragging');
+});
+
+fileInputWrapper.addEventListener('dragleave', function(e) {
+  e.preventDefault();
+  fileInputWrapper.classList.remove('dragging');
+});
+
+fileInputWrapper.addEventListener('drop', function(e) {
+  e.preventDefault();
+  fileInputWrapper.classList.remove('dragging');
+  
+  const files = e.dataTransfer.files;
+  if (files.length > 0) {
+    fileInput.files = files;
+    fileInput.dispatchEvent(new Event('change'));
+  }
+});
+
+// Helpers for direct-to-GCS flow
+async function presign(filename, contentType) {
+    const res = await fetch('/uploads/presign', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ upload: { filename, content_type: contentType || 'video/mp4' } })
+    });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Presign failed (${res.status}): ${text}`);
+  }
+    return res.json();
+  }
+
+function xhrPut(url, file) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', url, true);
+    xhr.setRequestHeader('Content-Type', file.type || 'video/mp4');
+    xhr.upload.onprogress = (e) => {
+      if (!e.lengthComputable) return;
+      const pct = Math.round((e.loaded / e.total) * 100);
+      document.getElementById('progressBar').style.width = pct + '%';
+      document.getElementById('progressText').textContent = 'Uploading... ' + pct + '%';
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) resolve();
+      else reject(new Error('Upload failed with status ' + xhr.status));
+    };
+    xhr.onerror = () => reject(new Error('Network error during upload'));
+    xhr.send(file);
+  });
+}
+
+// Start processing
+startBtn.addEventListener('click', async function() {
+  const file = fileInput.files[0];
+  if (!file) return;
+  if (startBtn.disabled) { return; }
+
+  // Collect options (speed selector removed; guard with defaults)
+  const gender = document.getElementById('gender')?.value || 'male';
+  const accent = document.getElementById('accent')?.value || 'american';
+  const makeDefault = document.getElementById('makeDefault')?.checked || false;
+  const checkTranscript = document.getElementById('checkTranscript')?.checked || false;
+
+  // Show processing view
+  document.querySelector('.hero').style.display = 'none';
+  document.querySelector('.dropzone').style.display = 'none';
+  document.querySelector('.advanced').style.display = 'none';
+  startBtn.style.display = 'none';
+  document.getElementById('processingView').style.display = 'block';
+  setEtaNote(false);
+  document.getElementById('stepUpload').classList.add('active');
+
+  try {
+    // Preflight: precise credits check using exact seconds from metadata
+    try {
+      const meta = await estimateVideoMeta(file).catch(()=>null);
+      const neededSecs = meta && meta.seconds ? Math.ceil(meta.seconds) : null;
+      if (neededSecs && isFinite(neededSecs)) {
+        const me = await fetch('/users/me', { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+          .then(r => r.ok ? r.json() : null).catch(()=>null);
+        const credits = me && typeof me.credits === 'number' ? me.credits : null;
+        if (credits !== null && credits < neededSecs) {
+          // Reset to main view
+          try {
+            document.querySelector('.hero')?.setAttribute('style','');
+            document.querySelector('.dropzone')?.setAttribute('style','');
+            document.querySelector('.advanced')?.setAttribute('style','');
+            document.getElementById('processingView')?.setAttribute('style','display:none;');
+            startBtn.style.display = 'block';
+            // Insert a warning bar directly under the header
+            const header = document.querySelector('.global-header');
+            if (header) {
+              let bar = document.getElementById('creditWarnTop');
+              if (!bar) {
+                bar = document.createElement('div');
+                bar.id = 'creditWarnTop';
+                bar.setAttribute('style','background:var(--error-bg);border:1px solid var(--error-border);color:var(--error-text);padding:12px 16px;text-align:center;');
+                header.insertAdjacentElement('afterend', bar);
+              }
+              bar.innerHTML = 'Not enough credits to start this job. Needed ' + neededSecs + ' credits. ' +
+                              'Your balance: ' + credits + ' credits. ' +
+                              '<a href="#" id="creditAddLink" style="color:var(--primary-color);text-decoration:underline;">Add credits</a>';
+              const link = bar.querySelector('#creditAddLink');
+              if (link) {
+                link.addEventListener('click', function(e){
+                  e.preventDefault();
+                  var addBtn = document.getElementById('balanceAddCredits') || document.getElementById('userAddCredits');
+                  if (addBtn && addBtn.click) { addBtn.click(); }
+                }, { once: true });
+              }
+              try { bar.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch(_) {}
+            }
+          } catch(_) {}
+          return; // do not proceed
+        }
+      }
+    } catch(_) { /* ignore preflight errors; continue */ }
+
+    // 1) Presign
+    const pre = await presign(file.name, file.type);
+
+    // 2) PUT to GCS
+    await xhrPut(pre.upload_url, file);
+    document.getElementById('stepUpload').classList.remove('active');
+    document.getElementById('stepUpload').classList.add('done');
+    document.getElementById('stepProcess').classList.add('active');
+    document.getElementById('progressBar').style.width = '0%';
+    document.getElementById('progressText').textContent = 'Creating job...';
+
+    // Optionally save defaults
+    if (makeDefault) {
+      try {
+        await fetch('/users/update_preferences', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').getAttribute('content') },
+          body: JSON.stringify({ default_voice_gender: gender, default_voice_accent: accent })
+        });
+      } catch (_) {}
+    }
+
+    // 3) Create job
+    const res = await fetch('/jobs.json', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+      },
+      credentials: 'same-origin',
+      body: JSON.stringify({ job: { input_uri: pre.input_uri, options: { gender, accent, check_transcript: checkTranscript } } })
+    });
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(`Create failed (${res.status}): ${text}`);
+    }
+    const data = await res.json();
+    // Immediately reflect new job in the table
+    prependJobRow(data.id, file.name, accent, gender);
+    document.getElementById('progressText').textContent = 'Processing...';
+    pollJobStatus(data.id);
+  } catch (err) {
+    showError(err.message || 'Upload failed. Please try again.');
+  }
+});
+
+// Poll job status
+function pollJobStatus(jobId) {
+  const pollInterval = setInterval(function() {
+    fetch(`/jobs/${jobId}.json`)
+      .then(response => response.json())
+      .then(data => {
+        updateProgress(data.progress, data.status);
+        // Live-refresh the row in the jobs table
+        updateJobRow(jobId, data);
+
+        // Auto-open transcript review when available
+        if (data.status === 'awaiting_review' && data.clean_transcript) {
+          openTranscriptOverlay(jobId, data.clean_transcript);
+          clearInterval(pollInterval);
+          return;
+        }
+        
+        if (data.status === 'done') {
+          clearInterval(pollInterval);
+          showResult(data.output_url);
+        } else if (data.status === 'error') {
+          clearInterval(pollInterval);
+          showError('Processing failed. Please try again.');
+        }
+      })
+      .catch(error => {
+        console.error('Error polling job status:', error);
+      });
+  }, 2000);
+}
+
+// Update progress
+function updateProgress(progress, status) {
+  const progressBar = document.getElementById('progressBar');
+  const progressText = document.getElementById('progressText');
+  
+  if (typeof progress === 'number') {
+    progressBar.style.width = Math.max(0, Math.min(100, progress)) + '%';
+  }
+  
+  if (status === 'awaiting_review') {
+    document.getElementById('stepProcess').classList.remove('active');
+    document.getElementById('stepProcess').classList.add('done');
+    document.getElementById('stepRender').classList.add('active');
+    progressText.textContent = 'Rendering...';
+  } else if (status === 'rendering') {
+    document.getElementById('stepProcess').classList.remove('active');
+    document.getElementById('stepProcess').classList.add('done');
+    document.getElementById('stepRender').classList.add('active');
+    progressText.textContent = 'Rendering...';
+  } else if (status === 'done') {
+    document.getElementById('stepRender').classList.remove('active');
+    document.getElementById('stepRender').classList.add('done');
+    document.getElementById('stepReady').classList.add('active');
+    progressText.textContent = 'Ready!';
+  }
+}
+
+// Update one table row's status cell to reflect latest job status
+function updateJobRow(jobId, data) {
+  try {
+    const row = document.querySelector(`tr[data-job-id="${jobId}"]`);
+    if (!row) return;
+    const cell = row.querySelector('.status-cell');
+    if (!cell) return;
+    const makeTrash = () => (
+      `<button class="trash-btn" data-job-id="${jobId}" title="Remove from list" aria-label="Remove from list" style="margin-left:8px;color:#9ca3af;">
+         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+           <polyline points="3 6 5 6 21 6"/>
+           <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+           <path d="M10 11v6"/>
+           <path d="M14 11v6"/>
+           <path d="M9 6V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/>
+         </svg>
+       </button>`
+    );
+    const makeEdit = (title) => (
+      `<button class="edit-btn" data-job-id="${jobId}" title="${title}" aria-label="${title}">
+         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+           <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/>
+         </svg>
+       </button>`
+    );
+
+    if (data.status === 'done' && data.output_url) {
+      cell.innerHTML = `<a href="${data.output_url}" class="download-btn ready" download>Download</a>` + makeEdit('Edit script & timeline') + makeTrash();
+      return;
+    }
+    if (data.status === 'rendering') {
+      cell.innerHTML = `<span class="download-btn processing">Rendering...</span>`;
+      return;
+    }
+    if (data.status === 'awaiting_review') {
+      cell.innerHTML = `<span class="download-btn processing">Review required</span>` + makeEdit('Review transcript') + makeTrash();
+      return;
+    }
+    if (data.status === 'expired') {
+      cell.innerHTML = `<span class="download-btn error">Expired</span>` + makeTrash();
+      return;
+    }
+    if (data.status === 'error') {
+      cell.innerHTML = `<span class="download-btn error">Error</span>` + makeTrash();
+      return;
+    }
+    // Default in-flight state
+    cell.innerHTML = `<span class="download-btn processing">Processing...</span>`;
+    } catch(_) {}
+}
+
+// Open transcript overlay in-place
+function openTranscriptOverlay(jobId, transcriptText) {
+  const existing = document.getElementById('transcriptRoot');
+  if (existing) existing.remove();
+  const wrap = document.createElement('div');
+  wrap.id = 'transcriptRoot';
+  wrap.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.5);display:flex;align-items:center;justify-content:center;z-index:9999;padding:20px;';
+  wrap.innerHTML = `
+    <div class="transcript-overlay-card" style="background:#fff;border-radius:12px;max-width:960px;width:100%;padding:24px;max-height:90vh;overflow:auto;box-shadow:0 10px 30px rgba(0,0,0,0.15);">
+      <h2 class="auth-title">Review Transcript</h2>
+      <p class="auth-sub"><span style=\"color:#dc2626;font-weight:600;\">Warning:</span> Only edit single words. Audio mapping may fail if the script deviates too much.</p>
+      <div class="auth-field">
+        <label for="transcript" class="auth-label">Clean Transcript</label>
+        <textarea id="transcript" class="auth-input" rows="15" style="resize:vertical;">${(transcriptText||'').replace(/</g,'&lt;')}</textarea>
+      </div>
+      <div class="auth-actions-row" style="display:flex;justify-content:space-between;gap:10px;margin-top:20px;align-items:center;">
+        <div style="display:flex;gap:10px;">
+          <button type="button" id="resetButton" class="btn-secondary">Reset Editing</button>
+          <button type="button" id="cancelButton" class="btn-secondary">Cancel</button>
+        </div>
+        <div style="display:flex;gap:10px;">
+          <button type="button" id="saveButton" class="btn-primary hide-on-mobile" style="min-height:44px;padding:12px 18px;width:auto;">Save Changes</button>
+          <button type="button" id="continueButton" class="btn-primary" style="min-height:44px;padding:12px 18px;width:auto;">Run</button>
+        </div>
+      </div>
+    </div>`;
+  document.body.appendChild(wrap);
+
+  const ta = wrap.querySelector('#transcript');
+  const resetBtn = wrap.querySelector('#resetButton');
+  const saveBtn = wrap.querySelector('#saveButton');
+  const cancelBtn = wrap.querySelector('#cancelButton');
+  const contBtn = wrap.querySelector('#continueButton');
+  const original = ta.value;
+
+  // Responsive: hide Save on small screens, show on larger
+  try {
+    const applyMobileLayout = () => {
+      const isMobile = window.matchMedia('(max-width: 768px)').matches;
+      if (isMobile) {
+        if (saveBtn) saveBtn.style.display = 'none';
+    } else {
+        if (saveBtn) saveBtn.style.display = '';
+      }
+    };
+    applyMobileLayout();
+    window.addEventListener('resize', applyMobileLayout, { passive: true });
+    } catch(_) {}
+
+  function csrf() {
+    const el = document.querySelector('meta[name="csrf-token"]');
+    return el ? el.getAttribute('content') : '';
+  }
+
+  resetBtn.addEventListener('click', function(){ ta.value = original; });
+
+  function save() {
+    const saveUrl = `${window.location.origin}/jobs/${jobId}/transcript`;
+    console.log('[transcript] saveUrl', saveUrl);
+    return fetch(saveUrl, {
+      method: 'PATCH',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf() },
+      body: JSON.stringify({ clean_transcript: ta.value })
+    });
+  }
+
+  saveBtn.addEventListener('click', function(){
+    save().then(async r => {
+      if (r.ok) { wrap.remove(); return; }
+      const txt = await r.text().catch(()=> '');
+      alert('Failed to save: ' + (txt || r.status));
+    }).catch(err=>alert('Failed to save'));
+  });
+  contBtn.addEventListener('click', function(){
+    const continueUrl = `${window.location.origin}/jobs/${jobId}/continue`;
+    console.log('[transcript] continueUrl', continueUrl);
+    save().then(r => { if (!r.ok) throw new Error('save failed'); return fetch(continueUrl, { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': csrf(), 'Accept': 'application/json' } }); })
+      .then(async r => {
+        if (!r.ok) { const txt = await r.text().catch(()=> ''); throw new Error(txt||('HTTP '+r.status)); }
+        // Close overlay
+        wrap.remove();
+        // Show processing UI similar to rerun
+        try {
+          const hero = document.querySelector('.hero'); if (hero) hero.style.display = 'none';
+          const drop = document.querySelector('.dropzone'); if (drop) drop.style.display = 'none';
+          const adv = document.querySelector('.advanced'); if (adv) adv.style.display = 'none';
+          const startBtn = document.getElementById('startBtn'); if (startBtn) startBtn.style.display = 'none';
+          const pv = document.getElementById('processingView'); if (pv) pv.style.display = 'block';
+          const su = document.getElementById('stepUpload'); if (su) { su.classList.remove('active'); su.classList.add('done'); }
+          const sp = document.getElementById('stepProcess'); if (sp) sp.classList.add('active');
+          const pb = document.getElementById('progressBar'); if (pb) pb.style.width = '0%';
+          const pt = document.getElementById('progressText'); if (pt) pt.textContent = 'Processing...';
+        } catch(_) {}
+        // Ensure ETA is set if we have video duration in artifacts (fetch job JSON)
+        try {
+          fetch(`/jobs/${jobId}.json`).then(res=>res.json()).then(data=>{
+            if (data && data.timeline && data.timeline.video_duration_sec) {
+              window._etaMinutes = estimateMinutesFromMeta({ seconds: data.timeline.video_duration_sec });
+              setEtaNote(true);
+            } else {
+              window._etaMinutes = null; setEtaNote(true);
+            }
+            // Start polling status for this job
+            pollJobStatus(jobId);
+          }).catch(()=>{ window._etaMinutes = null; setEtaNote(true); pollJobStatus(jobId); });
+        } catch(_) { pollJobStatus(jobId); }
+      })
+      .catch(err=>{
+        alert('Failed to continue');
+      });
+  });
+
+  // Cancel closes overlay; click-out also closes
+  cancelBtn.addEventListener('click', function(){ wrap.remove(); });
+  wrap.addEventListener('click', function(e){ if (e.target === wrap) wrap.remove(); });
+}
+
+// Open timeline overlay for completed jobs
+function openTimelineOverlay(jobData) {
+  const jobId = jobData.id;
+  const timeline = jobData.edited_timeline || jobData.timeline || {};
+  const placements = Array.isArray(timeline.placements) ? timeline.placements.slice() : [];
+  placements.sort((a,b)=> (a.start||0) - (b.start||0));
+
+  const existing = document.getElementById('transcriptRoot');
+  if (existing) existing.remove();
+  const wrap = document.createElement('div');
+  wrap.id = 'transcriptRoot';
+  wrap.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.5);display:flex;align-items:center;justify-content:center;z-index:9999;padding:20px;';
+
+  function msToMmSs(ms){
+    const s = (Number(ms||0)/1000);
+    const m = Math.floor(s/60);
+    let sec = s - m*60;
+    // Display as MM:SS.D (one decimal)
+    let secStr = sec.toFixed(1);
+    // Pad seconds to 2 digits before decimal
+    if (sec < 10) secStr = '0' + secStr;
+    // Pad minutes to at least 2 digits
+    const mStr = m < 10 ? ('0' + m) : String(m);
+    return `${mStr}:${secStr}`;
+  }
+
+  function csrf() {
+    const el = document.querySelector('meta[name="csrf-token"]');
+    return el ? el.getAttribute('content') : '';
+  }
+
+  const rowsHtml = placements.map((p, idx)=>{
+    const startDisp = msToMmSs(p.start||0);
+    const content = (p.content||'');
+    return `
+      <tr data-idx="${idx}">
+        <td style="width:90px;vertical-align:top;"><input type="text" class="time-input" value="${startDisp}" style="width:80px;"></td>
+        <td><textarea class="content-input" rows="2" wrap="soft" style="width:100%;resize:vertical;white-space:pre-wrap;overflow-wrap:break-word;word-wrap:break-word;">${content.replace(/</g,'&lt;')}</textarea></td>
+      </tr>`;
+  }).join('');
+
+  wrap.innerHTML = `
+    <div class="transcript-overlay-card" style="background:#fff;border-radius:12px;max-width:960px;width:100%;padding:24px;max-height:90vh;overflow:auto;box-shadow:0 10px 30px rgba(0,0,0,0.15);">
+      <h2 class="auth-title">Edit Script & Timeline</h2>
+      <p class="auth-sub">Adjust start times (MM:SS or seconds, decimals allowed) and text. If the new audio is too long to fit the video, pauses will be compressed.</p>
+      <div style="border:1px solid var(--card-border);border-radius:8px;overflow:hidden;">
+        <table style="width:100%;border-collapse:collapse;">
+          <thead>
+            <tr style="background:#f8fafc;">
+              <th style="text-align:left;padding:8px 10px;border-bottom:1px solid var(--card-border);">Start</th>
+              <th style="text-align:left;padding:8px 10px;border-bottom:1px solid var(--card-border);">Text</th>
+            </tr>
+          </thead>
+          <tbody id="tlBody">
+            ${rowsHtml}
+          </tbody>
+        </table>
+      </div>
+      <div class="auth-actions-row" style="display:flex;justify-content:space-between;gap:10px;margin-top:20px;align-items:center;">
+        <button type="button" id="cancelTl" class="btn-secondary">Cancel</button>
+        <div style="display:flex;gap:10px;">
+          <button type="button" id="saveTl" class="btn-primary hide-on-mobile" style="min-height:44px;padding:12px 18px;width:auto;">Save Changes</button>
+          <button type="button" id="rerunTl" class="btn-primary" style="min-height:44px;padding:12px 18px;width:auto;">Re-Run</button>
+        </div>
+      </div>
+    </div>`;
+
+  document.body.appendChild(wrap);
+
+  function parseTime(val){
+    const s = String(val||'').trim();
+    if (!s) return 0;
+    if (s.includes(':')){
+      const [mm, ss] = s.split(':');
+      const minutes = parseFloat(mm||'0')||0;
+      const seconds = parseFloat(ss||'0')||0;
+      return Math.max(0, (minutes*60 + seconds) * 1000);
+    }
+    const f = parseFloat(s);
+    if (isNaN(f)) return 0;
+    // Treat bare number as seconds
+    return Math.max(0, f * 1000);
+  }
+
+  async function saveEditedTimeline() {
+    const body = document.getElementById('tlBody');
+    const rows = Array.from(body.querySelectorAll('tr'));
+    const edited = rows.map((tr)=>{
+      const t = tr.querySelector('.time-input').value;
+      const c = tr.querySelector('.content-input').value;
+      return { start: parseTime(t), end: null, content: c };
+    }).filter(p => (p.content||'').trim().length > 0);
+
+    // Compute end times from generated audio later; for draft we can skip 'end'
+    const editedTimeline = { placements: edited };
+
+    const url = `${window.location.origin}/jobs/${jobId}/timeline`;
+    const res = await fetch(url, {
+      method: 'PATCH',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf(), 'Accept': 'application/json' },
+      body: JSON.stringify({ edited_timeline: editedTimeline })
+    });
+    if (!res.ok) {
+      const txt = await res.text().catch(()=> '');
+      throw new Error(txt || ('HTTP '+res.status));
+    }
+    return true;
+  }
+
+  document.getElementById('cancelTl').addEventListener('click', function(){ wrap.remove(); });
+  wrap.addEventListener('click', function(e){ if (e.target === wrap) wrap.remove(); });
+  document.getElementById('saveTl').addEventListener('click', function(){ saveEditedTimeline().then(()=>{ wrap.remove(); }).catch(e=>alert('Failed to save: '+e.message)); });
+  document.getElementById('rerunTl').addEventListener('click', async function(){
+    try {
+      await saveEditedTimeline();
+      // Preflight credits check for rerun: requires 50% of original video seconds
+      try {
+        let seconds = (jobData.timeline && jobData.timeline.video_duration_sec) ? Number(jobData.timeline.video_duration_sec) : null;
+        if (!seconds || !isFinite(seconds)) {
+          const j = await fetch(`/jobs/${jobId}.json`, { credentials: 'same-origin' }).then(r=>r.ok?r.json():null).catch(()=>null);
+          if (j && j.timeline && typeof j.timeline.video_duration_sec === 'number') seconds = Number(j.timeline.video_duration_sec);
+        }
+        if (seconds && isFinite(seconds)) {
+          const needed = Math.ceil(seconds * 0.5); // rerun discount 50%
+          const me = await fetch('/users/me', { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+            .then(r => r.ok ? r.json() : null).catch(()=>null);
+          const credits = me && typeof me.credits === 'number' ? me.credits : null;
+          if (credits !== null && credits < needed) {
+            // Close overlay and show top warning bar under header
+            try { wrap.remove(); } catch(_) {}
+            const header = document.querySelector('.global-header');
+            if (header) {
+              let bar = document.getElementById('creditWarnTop');
+              if (!bar) {
+                bar = document.createElement('div');
+                bar.id = 'creditWarnTop';
+                bar.setAttribute('style','background:var(--error-bg);border:1px solid var(--error-border);color:var(--error-text);padding:12px 16px;text-align:center;');
+                header.insertAdjacentElement('afterend', bar);
+              }
+              bar.innerHTML = 'Not enough credits to re-run this job. Needed ' + needed + ' credits (50% of video length). ' +
+                              'Your balance: ' + credits + ' credits. ' +
+                              '<a href="#" id="creditAddLink" style="color:var(--primary-color);text-decoration:underline;">Add credits</a>';
+              const link = bar.querySelector('#creditAddLink');
+              if (link) {
+                link.addEventListener('click', function(e){
+                  e.preventDefault();
+                  var addBtn = document.getElementById('balanceAddCredits') || document.getElementById('userAddCredits');
+                  if (addBtn && addBtn.click) { addBtn.click(); }
+                }, { once: true });
+              }
+              try { bar.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch(_) {}
+            }
+            return; // stop, do not trigger rerun
+          }
+        }
+      } catch(_) { /* ignore preflight errors and continue */ }
+
+      const url = `${window.location.origin}/jobs/${jobId}/rerun`;
+      const res = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': csrf(), 'Accept': 'application/json' } });
+      if (!res.ok) {
+        const txt = await res.text().catch(()=> '');
+        throw new Error(txt || ('HTTP '+res.status));
+      }
+      const data = await res.json().catch(()=> ({}));
+      // Prepend new row immediately
+      const opts = jobData.options || {};
+      prependJobRow(data.id, (jobData.input_uri||'').split('/').pop() || 'file', (opts.accent||'american'), (opts.gender||'male'));
+      // Show processing view like new uploads (Upload marked done)
+      try {
+        const hero = document.querySelector('.hero'); if (hero) hero.style.display = 'none';
+        const dz = document.querySelector('.dropzone'); if (dz) dz.style.display = 'none';
+        const adv = document.querySelector('.advanced'); if (adv) adv.style.display = 'none';
+        const startBtnEl = document.getElementById('startBtn'); if (startBtnEl) startBtnEl.style.display = 'none';
+        const pv = document.getElementById('processingView'); if (pv) pv.style.display = 'block';
+        // Compute ETA using existing estimate function from known duration when available
+        try {
+          const seconds = (jobData.timeline && jobData.timeline.video_duration_sec) ? Number(jobData.timeline.video_duration_sec) : null;
+          if (seconds && isFinite(seconds)) {
+            window._etaMinutes = estimateMinutesFromMeta({ seconds: seconds, width: 0, height: 1080 });
+            setEtaNote(true);
+    } else {
+            setEtaNote(false);
+          }
+        } catch(_) { setEtaNote(false); }
+        // Stepper states
+        document.getElementById('stepUpload')?.classList.remove('active');
+        document.getElementById('stepUpload')?.classList.add('done');
+        document.getElementById('stepProcess')?.classList.add('active');
+        document.getElementById('progressBar').style.width = '0%';
+        document.getElementById('progressText').textContent = 'Processing...';
+      } catch(_) {}
+      // Start polling new job
+      pollJobStatus(data.id);
+      wrap.remove();
+    } catch(e) {
+      alert('Failed to re-run: ' + e.message);
+    }
+  });
+
+  // Mobile fallback: hide Save Changes button on small screens
+  function applyTimelineMobileLayout() {
+    const isMobile = window.matchMedia('(max-width: 768px)').matches;
+    const saveBtn = document.getElementById('saveTl');
+    if (saveBtn) {
+      saveBtn.style.display = isMobile ? 'none' : '';
+    }
+  }
+  applyTimelineMobileLayout();
+  window.addEventListener('resize', applyTimelineMobileLayout);
+}
+
+// Show result
+function showResult(downloadUrl) {
+  document.getElementById('processingView').style.display = 'none';
+  document.getElementById('resultView').style.display = 'block';
+  
+  document.getElementById('resultSource').src = downloadUrl;
+  document.getElementById('resultVideo').load();
+  document.getElementById('downloadBtn').href = downloadUrl;
+}
+
+// Show error
+function showError(message) {
+  document.getElementById('processingView').style.display = 'none';
+  
+  const alerts = document.getElementById('alerts');
+  alerts.textContent = message;
+  alerts.style.display = 'block';
+  
+  // Reset to upload view
+  setTimeout(() => {
+    resetAll();
+  }, 3000);
+}
+
+// Process another
+document.getElementById('processAnotherBtn').addEventListener('click', function() {
+  resetAll();
+});
+
+// Reset all
+function resetAll() {
+  document.getElementById('resultView').style.display = 'none';
+  document.getElementById('processingView').style.display = 'none';
+  document.getElementById('alerts').style.display = 'none';
+  
+  document.querySelector('.hero').style.display = 'block';
+  document.querySelector('.dropzone').style.display = 'block';
+  document.querySelector('.advanced').style.display = 'block';
+  
+  fileInput.value = '';
+  fileName.style.display = 'none';
+  startBtn.style.display = 'none';
+  
+  document.querySelector('.dropzone-text').textContent = 'Drop a video here';
+  document.querySelector('.dropzone-subtext').textContent = 'or click to browse';
+  
+  // Reset stepper
+  document.querySelectorAll('.step').forEach(step => {
+    step.classList.remove('active', 'done');
+  });
+  
+  // Reset progress
+  document.getElementById('progressBar').style.width = '0%';
+  document.getElementById('progressText').textContent = 'Processing...';
+}
+
+// Estimate duration and resolution from local file metadata
+function estimateVideoMeta(file) {
+  return new Promise(function(resolve, reject){
+    try {
+      const url = URL.createObjectURL(file);
+      const v = document.createElement('video');
+      v.preload = 'metadata';
+      v.muted = true;
+      v.addEventListener('loadedmetadata', function(){
+        URL.revokeObjectURL(url);
+        const d = v.duration;
+        const w = v.videoWidth || 0;
+        const h = v.videoHeight || 0;
+        if (isFinite(d) && d > 0) resolve({ seconds: d, width: w, height: h }); else reject();
+      });
+      v.addEventListener('error', function(){ URL.revokeObjectURL(url); reject(); });
+      v.src = url;
+    } catch(_) { reject(); }
+  });
+}
+
+function estimateMinutesFromMeta(meta) {
+  const s = Number((meta && meta.seconds) || 0);
+  const w = Number((meta && meta.width) || 0);
+  const h = Number((meta && meta.height) || 0);
+  if (!isFinite(s) || s <= 0) return null;
+  if (s <= 30) return 1;
+  if (s <= 60) return 2;
+  if (s <= 120) return 3;
+  if (s <= 240) return 5;
+  // Long videos: add resolution factor. Choose multiplier by height (fallback to width).
+  var height = h || (w ? Math.round(w * 9 / 16) : 1080);
+  var mult = 1.0;
+  if (height <= 720) mult = 0.85;
+  else if (height <= 1080) mult = 1.0;
+  else if (height <= 1440) mult = 1.3;
+  else if (height <= 2160) mult = 2.0;
+  else mult = 2.5;
+  const overhead = 20; // seconds
+  const rate = 1.0 * mult;    // seconds of processing per second of input (render dominated)
+  return Math.max(1, Math.round((overhead + rate * s) / 60));
+}
+
+function setEtaNote(force) {
+  const note = document.getElementById('etaNote');
+  if (!note) return;
+  const m = window._etaMinutes;
+  if (m && isFinite(m)) {
+    note.innerHTML = 'Your video will be ready in around ' + m + ' minutes.<br/>We will notify you via email once your video is ready.';
+    note.style.display = 'block';
+  } else {
+    if (force) {
+      note.style.display = 'none';
+    } else {
+      // Retry briefly to give metadata a moment to load
+      if (!window._etaWaitTimer) {
+        window._etaWaitAttempts = 0;
+        window._etaWaitTimer = setInterval(function(){
+          if (window._etaMinutes && isFinite(window._etaMinutes)) {
+            clearInterval(window._etaWaitTimer); window._etaWaitTimer = null;
+            setEtaNote(true);
+          } else if (++window._etaWaitAttempts > 10) { // ~3s total
+            clearInterval(window._etaWaitTimer); window._etaWaitTimer = null;
+            note.style.display = 'none';
+          }
+        }, 300);
+      }
+    }
+  }
+}
+
+function setUploadError(msg) {
+  const alerts = document.getElementById('alerts');
+  if (!alerts) return;
+  if (msg) {
+    alerts.textContent = msg;
+    alerts.style.display = 'block';
+  } else {
+    alerts.textContent = '';
+    alerts.style.display = 'none';
+  }
+}
+
+// Add job to table
+function addJobToTable(job) {
+  const tbody = document.getElementById('jobsTableBody');
+  const row = document.createElement('tr');
+  row.setAttribute('data-job-id', job.id);
+
+  const filename = job.input_file;
+  const shortName = filename.length > 7 ? filename.substring(0, 7) + "..." + filename.substring(filename.lastIndexOf('.')) : filename;
+  const acc = (document.getElementById('accent')?.value || 'american');
+  const gen = (document.getElementById('gender')?.value || 'male');
+  const accLabel = acc.charAt(0).toUpperCase() + acc.slice(1);
+  const genLabel = gen.charAt(0).toUpperCase() + gen.slice(1);
+
+  row.innerHTML = `
+    <td>
+      <time class="relative-time" datetime="${job.created_at}">just now</time>
+    </td>
+    <td class="summary-cell">
+      <div class="summary-text">${shortName} - ${job.summary}</div>
+    </td>
+    <td class="voice-name">
+      <div>${accLabel}</div>
+      <div>${genLabel}</div>
+    </td>
+    <td class="status-cell">
+      <a href="${job.download_url}" class="download-btn ready" download>Download</a>
+    </td>
+  `;
+
+  tbody.insertBefore(row, tbody.firstChild);
+}
+
+// Prepend a new processing job row right after creation
+function prependJobRow(id, filename, accent, gender) {
+  const tbody = document.getElementById('jobsTableBody');
+  if (!tbody) return;
+  if (tbody.querySelector(`tr[data-job-id="${id}"]`)) return;
+
+  const row = document.createElement('tr');
+  row.setAttribute('data-job-id', id);
+
+  const base = (filename || '').split('/').pop();
+  const ext = base.includes('.') ? base.slice(base.lastIndexOf('.')) : '';
+  const nameOnly = ext ? base.slice(0, base.lastIndexOf('.')) : base;
+  const short = nameOnly ? nameOnly.substring(0, 7) : 'file';
+  const shortName = short + ext;
+  const accLabel = (accent || 'american').toString();
+  const genLabel = (gender || 'male').toString();
+  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+  row.innerHTML = `
+    <td>
+      <time class="relative-time" datetime="${new Date().toISOString()}">just now</time>
+    </td>
+    <td class="summary-cell">
+      <div class="summary-text">${shortName} - Summarizing…</div>
+    </td>
+    <td class="voice-name">
+      <div>${cap(accLabel)}</div>
+      <div>${cap(genLabel)}</div>
+    </td>
+    <td class="status-cell">
+      <span class="download-btn processing">Processing...</span>
+    </td>
+  `;
+
+  tbody.insertBefore(row, tbody.firstChild);
+}
+
+// Update relative times
+function updateRelativeTimes() {
+  document.querySelectorAll('.relative-time').forEach(element => {
+    const iso = element.getAttribute('data-time') || element.getAttribute('datetime');
+    if (!iso) return;
+    const time = new Date(iso);
+    if (isNaN(time.getTime())) return;
+    const now = new Date();
+    const diff = now - time;
+    
+    let text;
+    if (diff < 60000) { // less than 1 minute
+      text = 'just now';
+    } else if (diff < 3600000) { // less than 1 hour
+      const minutes = Math.floor(diff / 60000);
+      text = `${minutes} minute${minutes > 1 ? 's' : ''} ago`;
+    } else if (diff < 86400000) { // less than 1 day
+      const hours = Math.floor(diff / 3600000);
+      if (hours < 24) {
+        text = `${hours} hour${hours > 1 ? 's' : ''} ago`;
+      } else {
+        const days = Math.floor(hours / 24);
+        text = `${days} day${days > 1 ? 's' : ''} ago`;
+      }
+    } else {
+      const days = Math.floor(diff / 86400000);
+      if (days === 1) {
+        text = 'yesterday, ' + time.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+      } else if (days < 365) {
+        text = time.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ', ' + 
+               time.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+      } else {
+        text = time.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) + ', ' + 
+               time.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+      }
+    }
+    
+    element.textContent = text;
+  });
+}
+
+// Save preferences when make default is checked
+document.getElementById('makeDefault').addEventListener('change', function() {
+  if (this.checked) {
+    const gender = document.getElementById('gender').value;
+    const accent = document.getElementById('accent').value;
+    
+    fetch('/users/update_preferences', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+      },
+      body: JSON.stringify({
+        default_voice_gender: gender,
+        default_voice_accent: accent
+      })
+    })
+    .then(response => response.json())
+    .then(data => {
+      if (data.success) {
+        console.log('Preferences saved');
+      }
+    })
+    .catch(error => console.error('Error saving preferences:', error));
+  }
+});
+</script>
+<% end %>
+
+<% if user_signed_in? %>
+<% if @review_job %>
+  <%= render partial: 'jobs/show_transcript', locals: { job: @review_job } %>
+<% end %>
+<script>
+// Delete (hide) job from list
+document.addEventListener('click', function(e) {
+  const target = e.target;
+  const btn = target && (target.closest ? target.closest('.trash-btn') : null);
+  if (!btn) return;
+  e.preventDefault();
+  const id = btn.getAttribute('data-job-id');
+  if (!id) return;
+  fetch(`/jobs/${id}`, {
+    method: 'DELETE',
+    headers: {
+      'Accept': 'application/json',
+      'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+    },
+    credentials: 'same-origin'
+  }).then(r => {
+    if (!r.ok) throw new Error('Delete failed');
+    const row = document.querySelector(`tr[data-job-id="${id}"]`);
+    if (row) row.remove();
+  }).catch(() => {});
+});
+
+// Edit transcript (awaiting review) OR timeline (done)
+document.addEventListener('click', function(e) {
+  const target = e.target;
+  const btn = target && (target.closest ? target.closest('.edit-btn') : null);
+  if (!btn) return;
+  e.preventDefault();
+  const id = btn.getAttribute('data-job-id');
+  if (!id) return;
+  // Load job JSON and open appropriate overlay
+  fetch(`/jobs/${id}.json`, { credentials: 'same-origin' })
+    .then(r => r.ok ? r.json() : null)
+    .then(data => {
+      if (!data) return;
+      if (data.status === 'awaiting_review') {
+        openTranscriptOverlay(id, data.clean_transcript || '');
+      } else if (data.status === 'done' && data.timeline && Array.isArray((data.timeline||{}).placements)) {
+        openTimelineOverlay(data);
+      }
+    })
+    .catch(() => {});
+});
+</script>
+<% end %>
+
+</body>
+</html>

@@ -1,0 +1,57 @@
+<div class="auth-wrap">
+  <div class="auth-card" role="region" aria-labelledby="pwResetTitle">
+    <h1 id="pwResetTitle" class="auth-title">Forgot your password?</h1>
+    <p class="auth-sub">Enter your email and we'll send you a reset link.</p>
+
+    <% if resource.errors.any? %>
+      <div class="auth-inline-alert">
+        <ul style="margin:0; padding-left:18px;">
+          <% resource.errors.full_messages.each do |msg| %>
+            <li><%= msg %></li>
+          <% end %>
+        </ul>
+      </div>
+    <% end %>
+
+    <%= form_for(resource, as: resource_name, url: password_path(resource_name), html: { method: :post }) do |f| %>
+      <div class="auth-field">
+        <label class="auth-label" for="user_email">Email</label>
+        <%= f.email_field :email, autofocus: true, autocomplete: "email", class: "auth-input" %>
+      </div>
+
+      <div class="auth-actions">
+        <%= f.submit "Send reset link", class: "btn-primary" %>
+      </div>
+    <% end %>
+
+    <div class="auth-links">
+      <a href="<%= new_user_session_path %>">Back to sign in</a>
+      <span class="sep">•</span>
+      <a href="<%= new_user_registration_path %>">Sign up</a>
+    </div>
+  </div>
+</div>
+
+<div class="auth-wrap">
+  <div class="auth-card">
+    <h1 class="auth-title">Reset your password</h1>
+    <p class="auth-sub">Enter your email address and we'll send you a link to reset your password.</p>
+
+    <%= form_for(resource, as: resource_name, url: password_path(resource_name), html: { method: :post, class: "auth-form" }) do |f| %>
+      <div class="auth-field">
+        <%= f.label :email, class: "auth-label" %>
+        <%= f.email_field :email, autofocus: true, autocomplete: "email", class: "auth-input", placeholder: "Enter your email" %>
+      </div>
+
+      <div class="auth-actions">
+        <%= f.submit "Send reset instructions", class: "btn-primary" %>
+      </div>
+    <% end %>
+
+    <div class="auth-links">
+      <%= link_to "Back to sign in", new_session_path(resource_name) %>
+    </div>
+  </div>
+</div>
+
+

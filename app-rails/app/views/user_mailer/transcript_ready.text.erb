@@ -1,0 +1,14 @@
+ScreenDub - Transcript Ready for Review
+
+Hello <%= @user.email %>!
+
+Your transcript is ready for review. Edit single words if needed, then continue processing to generate your video.
+
+Open ScreenDub:
+<%= (ENV['PUBLIC_BASE_URL'].presence || ENV['APP_BASE_URL'].presence || (respond_to?(:root_url) ? root_url : '/')) %>
+
+Heads-up: Uploads are auto-deleted after 24 hours. If the transcript review expires without generating a video, 25% of the credit cost based on your uploaded video length will be charged.
+
+---
+© <%= Date.current.year %> ScreenDub. All rights reserved.
+If you didn't request this, please ignore this email.

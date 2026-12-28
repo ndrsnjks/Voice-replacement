@@ -1,0 +1,42 @@
+<div class="auth-wrap">
+  <div class="auth-card" role="region" aria-labelledby="pwChangeTitle">
+    <h1 id="pwChangeTitle" class="auth-title">Change your password</h1>
+
+    <% if resource.errors.any? %>
+      <div class="auth-inline-alert">
+        <ul style="margin:0; padding-left:18px;">
+          <% resource.errors.full_messages.each do |msg| %>
+            <li><%= msg %></li>
+          <% end %>
+        </ul>
+      </div>
+    <% end %>
+
+    <%= form_for(resource, as: resource_name, url: password_path(resource_name), html: { method: :put }) do |f| %>
+      <%= f.hidden_field :reset_password_token %>
+
+      <div class="auth-field">
+        <label class="auth-label" for="user_password">New password</label>
+        <%= f.password_field :password, autocomplete: "new-password", class: "auth-input" %>
+        <span class="auth-meta" style="color: var(--muted-text-color); font-size: 12px;">(6 characters minimum)</span>
+      </div>
+
+      <div class="auth-field">
+        <label class="auth-label" for="user_password_confirmation">Confirm new password</label>
+        <%= f.password_field :password_confirmation, autocomplete: "new-password", class: "auth-input" %>
+      </div>
+
+      <div class="auth-actions">
+        <%= f.submit "Change my password", class: "btn-primary" %>
+      </div>
+    <% end %>
+
+    <div class="auth-links">
+      <a href="<%= new_user_session_path %>">Log in</a>
+      <span class="sep">•</span>
+      <a href="<%= new_user_registration_path %>">Sign up</a>
+    </div>
+  </div>
+</div>
+
+

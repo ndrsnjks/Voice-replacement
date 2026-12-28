@@ -1,0 +1,9 @@
+google:
+  service: GCS
+  project: <%= ENV['GCS_PROJECT'] %>
+  bucket: <%= ENV['GCS_BUCKET'] %>
+  # In production you should provide the path to a service account JSON file
+  # rather than embedding credentials in an environment variable.  For this
+  # scaffold we read credentials from `ENV['GCS_CREDENTIALS_JSON']` when
+  # present.  See config/initializers/active_storage_gcs.rb for details.
+  credentials: <%= (ENV['GCS_CREDENTIALS_JSON'] && JSON.parse(ENV['GCS_CREDENTIALS_JSON'])) || nil %>
